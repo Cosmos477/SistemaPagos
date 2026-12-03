@@ -1,0 +1,557 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cosmos Solaris · Control de Planta 700 kW</title>
+<style>
+  :root{
+    --bg:#f4f6fa; --card:#fff; --ink:#152033; --muted:#6b7689; --line:#e3e8f0;
+    --navy:#0f2540; --sun:#f5a623; --green:#1e9e6a; --red:#d64545; --blue:#2f6fde;
+    --radius:12px;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink);font-size:14px}
+  header{background:var(--navy);color:#fff;padding:16px 24px;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+  header .logo{width:38px;height:38px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#ffd36b,var(--sun));box-shadow:0 0 18px rgba(245,166,35,.6)}
+  header .logo.img{width:auto;height:46px;max-width:180px;border-radius:8px;background:#fff center/contain no-repeat;box-shadow:none;padding:4px}
+  header .logo.img img{height:100%;width:auto;display:block}
+  .logo-prev{width:120px;height:70px;border:1px dashed var(--line);border-radius:10px;display:flex;align-items:center;justify-content:center;background:#fafbfd;overflow:hidden;color:var(--muted);font-size:12px}
+  .logo-prev img{max-width:100%;max-height:100%}
+  header h1{font-size:18px;margin:0}
+  header p{margin:2px 0 0;font-size:12px;opacity:.75}
+  header .spacer{flex:1}
+  nav{background:#fff;border-bottom:1px solid var(--line);display:flex;gap:2px;padding:0 16px;overflow-x:auto;position:sticky;top:0;z-index:5}
+  nav button{background:none;border:0;padding:13px 14px;font-size:14px;color:var(--muted);cursor:pointer;border-bottom:3px solid transparent;white-space:nowrap}
+  nav button.active{color:var(--navy);border-bottom-color:var(--sun);font-weight:600}
+  main{max-width:1250px;margin:0 auto;padding:20px}
+  section{display:none} section.active{display:block}
+  .grid{display:grid;gap:14px}
+  .kpis{grid-template-columns:repeat(auto-fit,minmax(210px,1fr))}
+  .two{grid-template-columns:1.3fr 1fr} @media(max-width:900px){.two{grid-template-columns:1fr}}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:16px}
+  .card h2{font-size:15px;margin:0 0 12px;display:flex;align-items:center;gap:8px}
+  .card h2 .right{margin-left:auto}
+  .kpi .lbl{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+  .kpi .val{font-size:24px;font-weight:700;margin-top:6px;font-variant-numeric:tabular-nums}
+  .kpi .sub{font-size:12px;color:var(--muted);margin-top:4px}
+  .pos{color:var(--green)} .neg{color:var(--red)}
+  .bar{height:8px;background:#edf0f5;border-radius:99px;overflow:hidden;margin-top:8px}
+  .bar>i{display:block;height:100%;background:var(--green);border-radius:99px}
+  .bar.sun>i{background:var(--sun)} .bar.blue>i{background:var(--blue)}
+  table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+  th,td{padding:9px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle}
+  th{font-size:12px;color:var(--muted);font-weight:600;background:#fafbfd;position:sticky;top:0}
+  td.n,th.n{text-align:right;white-space:nowrap}
+  tfoot td{font-weight:700;background:#fafbfd}
+  .tbl-wrap{overflow-x:auto}
+  .pill{display:inline-block;font-size:11px;padding:3px 8px;border-radius:99px;font-weight:600}
+  .pill.ok{background:#e1f5ec;color:var(--green)} .pill.part{background:#fff3dc;color:#b07400} .pill.no{background:#eef1f6;color:var(--muted)} .pill.late{background:#fde6e6;color:var(--red)}
+  form.row{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;align-items:end}
+  label{font-size:12px;color:var(--muted);display:flex;flex-direction:column;gap:4px}
+  input,select,textarea{font:inherit;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--ink)}
+  input:focus,select:focus{outline:2px solid #c9d8f7;border-color:var(--blue)}
+  .btn{font:inherit;border:0;border-radius:8px;padding:9px 14px;cursor:pointer;background:var(--navy);color:#fff;font-weight:600}
+  .btn.sun{background:var(--sun);color:#2a1a00} .btn.ghost{background:#eef1f6;color:var(--ink)} .btn.red{background:#fde6e6;color:var(--red)}
+  .btn.sm{padding:5px 9px;font-size:12px}
+  .icon{background:none;border:0;cursor:pointer;color:var(--muted);font-size:15px;padding:2px 6px;border-radius:6px}
+  .icon:hover{background:#eef1f6;color:var(--ink)}
+  .hint{font-size:12px;color:var(--muted);margin-top:6px}
+  .warn{font-size:12px;color:var(--red)}
+  .empty{color:var(--muted);text-align:center;padding:24px}
+  .flex{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+  .mb{margin-bottom:14px}
+  .muted{color:var(--muted)}
+  .ledger td,.ledger th{font-size:12.5px;white-space:nowrap}
+  .ledger .saldo td{background:#fff7e6;font-weight:700}
+  .ledger .costo td{background:#eef3fb;font-weight:700}
+  dialog{border:0;border-radius:14px;padding:0;max-width:520px;width:92%;box-shadow:0 20px 60px rgba(0,0,0,.25)}
+  dialog .dh{padding:14px 18px;border-bottom:1px solid var(--line);font-weight:700}
+  dialog .db{padding:18px;display:grid;gap:10px}
+  dialog .df{padding:12px 18px;border-top:1px solid var(--line);display:flex;gap:8px;justify-content:flex-end}
+  .toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--navy);color:#fff;padding:10px 16px;border-radius:10px;opacity:0;transition:.25s;pointer-events:none;z-index:50}
+  .toast.show{opacity:1}
+  @media print{nav,header .spacer,.no-print,form{display:none!important} section{display:block!important;page-break-after:always} body{background:#fff}}
+</style>
+</head>
+<body>
+<header>
+  <div class="logo" id="hLogo"></div>
+  <div>
+    <h1 id="hTitle">Cosmos Solaris</h1>
+    <p id="hSub"></p>
+  </div>
+  <div class="spacer"></div>
+  <button class="btn sun no-print" onclick="openPago()">+ Registrar pago</button>
+</header>
+
+<nav id="nav">
+  <button data-tab="resumen" class="active">📊 Resumen</button>
+  <button data-tab="conceptos">🧾 Costos por concepto</button>
+  <button data-tab="pagos">💸 Pagos a proveedores</button>
+  <button data-tab="libreta">📒 Libreta</button>
+  <button data-tab="cobros">💰 Cobros del cliente</button>
+  <button data-tab="gastos">🚗 Gastos operativos</button>
+  <button data-tab="ajustes">⚙️ Ajustes y respaldo</button>
+</nav>
+
+<main>
+  <!-- RESUMEN -->
+  <section id="resumen" class="active">
+    <div class="grid kpis mb" id="kpis"></div>
+    <div class="grid two">
+      <div class="card">
+        <h2>Avance de pago por concepto</h2>
+        <div id="avance"></div>
+      </div>
+      <div class="grid" style="align-content:start">
+        <div class="card">
+          <h2>Cobros al cliente</h2>
+          <div id="proxCobros"></div>
+        </div>
+        <div class="card">
+          <h2>Últimos movimientos</h2>
+          <div id="ultimos"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- CONCEPTOS -->
+  <section id="conceptos">
+    <div class="card">
+      <h2>Análisis de costo operativo <span class="right flex"><button class="btn sm ghost" onclick="openConcepto()">+ Agregar concepto</button></span></h2>
+      <div class="tbl-wrap"><table id="tConceptos"></table></div>
+      <p class="hint">Montos en pesos (MXN). “Total” = costo en MX + IVA, tal como en la hoja de Excel. Usa ✏️ para corregir un monto.</p>
+    </div>
+  </section>
+
+  <!-- PAGOS -->
+  <section id="pagos">
+    <div class="card mb">
+      <h2>Historial de pagos <span class="right flex no-print">
+        <select id="fConcepto" onchange="renderPagos()"></select>
+        <button class="btn sm ghost" onclick="exportCSV()">⬇ CSV</button>
+        <button class="btn sm sun" onclick="openPago()">+ Registrar pago</button>
+      </span></h2>
+      <div class="tbl-wrap"><table id="tPagos"></table></div>
+    </div>
+  </section>
+
+  <!-- LIBRETA -->
+  <section id="libreta">
+    <div class="card">
+      <h2>Vista libreta <span class="right muted" style="font-weight:400;font-size:12px">Conceptos en columnas · cada pago en una fila · saldo al final</span></h2>
+      <div class="tbl-wrap"><table class="ledger" id="tLibreta"></table></div>
+    </div>
+  </section>
+
+  <!-- COBROS -->
+  <section id="cobros">
+    <div class="grid kpis mb" id="kpisCobros"></div>
+    <div class="card mb">
+      <h2>Calendario de cobros <span class="right"><button class="btn sm ghost" onclick="openCobroProg()">+ Agregar parcialidad</button></span></h2>
+      <div class="tbl-wrap"><table id="tCobros"></table></div>
+    </div>
+    <div class="card">
+      <h2>Dinero recibido del cliente <span class="right"><button class="btn sm sun" onclick="openRecibido()">+ Registrar cobro</button></span></h2>
+      <div class="tbl-wrap"><table id="tRecibidos"></table></div>
+    </div>
+  </section>
+
+  <!-- GASTOS -->
+  <section id="gastos">
+    <div class="grid kpis mb" id="kpisGastos"></div>
+    <div class="card">
+      <h2>Gastos operativos (viáticos, trámites, etc.) <span class="right"><button class="btn sm sun" onclick="openGasto()">+ Registrar gasto</button></span></h2>
+      <div class="tbl-wrap"><table id="tGastos"></table></div>
+    </div>
+  </section>
+
+  <!-- AJUSTES -->
+  <section id="ajustes">
+    <div class="grid two">
+      <div class="card">
+        <h2>Datos del proyecto</h2>
+        <form class="row" onsubmit="saveProyecto(event)">
+          <label>Empresa<input id="pEmpresa"></label>
+          <label>Proyecto<input id="pNombre"></label>
+          <label>Cliente<input id="pCliente"></label>
+          <label>Presupuesto gastos operativos<input id="pPresGastos" type="number" step="0.01"></label>
+          <button class="btn">Guardar</button>
+        </form>
+        <hr style="border:0;border-top:1px solid var(--line);margin:16px 0">
+        <h2>Logo de la empresa</h2>
+        <div class="flex">
+          <div class="logo-prev" id="logoPrev">Sin logo</div>
+          <div class="flex">
+            <label class="btn ghost" style="flex-direction:row;color:var(--ink)">⬆ Cargar logo<input type="file" accept="image/*" hidden onchange="loadLogo(event)"></label>
+            <button class="btn red" id="btnQuitarLogo" onclick="quitarLogo()">Quitar</button>
+          </div>
+        </div>
+        <p class="hint">PNG o JPG. De preferencia con fondo transparente. Se guarda junto con los datos y en el respaldo.</p>
+      </div>
+      <div class="card">
+        <h2>Respaldo de datos</h2>
+        <p class="muted" style="margin-top:0">Los datos se guardan <b>solo en este navegador</b>. Si borras el historial, cambias de navegador o de computadora, se pierden. Descarga un respaldo de vez en cuando.</p>
+        <div class="flex">
+          <button class="btn" onclick="exportJSON()">⬇ Descargar respaldo</button>
+          <label class="btn ghost" style="flex-direction:row;color:var(--ink)">⬆ Cargar respaldo<input type="file" accept=".json" hidden onchange="importJSON(event)"></label>
+          <button class="btn ghost" onclick="window.print()">🖨 Imprimir</button>
+        </div>
+        <p class="hint" id="lastBackup"></p>
+        <hr style="border:0;border-top:1px solid var(--line);margin:16px 0">
+        <button class="btn red" onclick="resetAll()">Restablecer todo a los datos del Excel</button>
+      </div>
+    </div>
+  </section>
+</main>
+
+<!-- DIALOGO GENÉRICO -->
+<dialog id="dlg"><form method="dialog" id="dlgForm">
+  <div class="dh" id="dlgTitle"></div>
+  <div class="db" id="dlgBody"></div>
+  <div class="df"><button class="btn ghost" value="cancel" formnovalidate>Cancelar</button><button class="btn" value="ok" id="dlgOk">Guardar</button></div>
+</form></dialog>
+<div class="toast" id="toast"></div>
+
+<script>
+/* ================== DATOS INICIALES (del Excel) ================== */
+const KEY = 'cosmos_solaris_planta700_v1';
+const SEED = () => ({
+  proyecto:{empresa:'Cosmos Solaris', nombre:'Sistema 700 kW · Recicladora de plásticos', cliente:'', presupuestoGastos:500000},
+  conceptos:[
+    {id:'c1', nombre:'Huawei inversores (7 Sun 200)',        corto:'Inversores', subtotal:588331.91, iva:94133.11},
+    {id:'c2', nombre:'Paneles solares 650 W Longi',          corto:'Paneles',    subtotal:2298915.45, iva:367826.47},
+    {id:'c3', nombre:'Estructura de aluminio coplanar',      corto:'Estructura Al.', subtotal:571328.10, iva:91412.50},
+    {id:'c4', nombre:'Costo de envíos y obra civil',         corto:'Envíos/Obra', subtotal:132450.75, iva:21192.12},
+    {id:'c5', nombre:'UIIE / Pago de UVIE y UIIE',           corto:'UVIE/UIIE',  subtotal:132450.75, iva:21192.12},
+    {id:'c6', nombre:'Cableados',                            corto:'Cableado',   subtotal:272061.00, iva:43529.76},
+    {id:'c7', nombre:'Instalación y puesta en marcha',       corto:'Instalación', subtotal:25774.20, iva:4123.87},
+    {id:'c8', nombre:'Estructura y armado de paneles',       corto:'Armado',     subtotal:1224274.50, iva:195883.92},
+    {id:'c9', nombre:'Ingeniería',                           corto:'Ingeniería', subtotal:811887.30, iva:129901.97},
+  ],
+  pagos:[],
+  cobros:[
+    {id:'k1', nombre:'Anticipo', porcentaje:30, monto:2655936, fecha:'', condicion:'A la firma del contrato'},
+    {id:'k2', nombre:'2º pago',  porcentaje:10, monto:885312,  fecha:'2026-12-07', condicion:'7 de diciembre de 2026'},
+    {id:'k3', nombre:'3er pago', porcentaje:10, monto:885312,  fecha:'2026-12-08', condicion:'8 de diciembre de 2026'},
+    {id:'k4', nombre:'Finiquito por avance', porcentaje:50, monto:4426560, fecha:'', condicion:'De acuerdo a los avances de obra'},
+  ],
+  recibidos:[],
+  gastos:[
+    {id:'g1', fecha:'2026-10-01', descripcion:'1 viaje a Guadalajara', categoria:'Viáticos', monto:4200},
+    {id:'g2', fecha:'2026-11-01', descripcion:'2 viajes a Guadalajara', categoria:'Viáticos', monto:4500},
+    {id:'g3', fecha:'2026-11-01', descripcion:'3 viajes a Guadalajara', categoria:'Ingeniería', monto:7000},
+    {id:'g4', fecha:'2026-11-01', descripcion:'SAT', categoria:'Trámites', monto:1500},
+    {id:'g5', fecha:'2026-11-01', descripcion:'Escritura', categoria:'Trámites', monto:2500},
+  ],
+  lastBackup:null
+});
+
+let S = load();
+function load(){ try{ const d = JSON.parse(localStorage.getItem(KEY)||'null'); if(d && d.conceptos) return d; }catch(e){} return SEED(); }
+function save(){
+  try{ localStorage.setItem(KEY, JSON.stringify(S)); }
+  catch(e){ setTimeout(()=>toast('⚠ Este navegador no permite guardar. Descarga un respaldo.'),1900); }
+  render();
+}
+
+/* ================== UTILIDADES ================== */
+const $ = s => document.querySelector(s);
+const fmt = n => (n<0?'-':'') + '$' + Math.abs(n||0).toLocaleString('es-MX',{minimumFractionDigits:2,maximumFractionDigits:2});
+const fmt0 = n => (n<0?'-':'') + '$' + Math.abs(Math.round(n||0)).toLocaleString('es-MX');
+const pct = (a,b) => b>0 ? Math.min(100, a/b*100) : 0;
+const esc = s => String(s??'').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid = () => Math.random().toString(36).slice(2,9);
+const today = () => new Date().toISOString().slice(0,10);
+const fdate = d => d ? new Date(d+'T12:00').toLocaleDateString('es-MX',{day:'2-digit',month:'short',year:'numeric'}) : '—';
+const round2 = n => Math.round(n*100)/100;
+const total = c => round2(c.subtotal + c.iva);
+const pagadoDe = id => S.pagos.filter(p=>p.conceptoId===id).reduce((a,p)=>a+p.monto,0);
+const recibidoDe = id => S.recibidos.filter(r=>r.cobroId===id).reduce((a,r)=>a+r.monto,0);
+const sum = (arr,f) => arr.reduce((a,x)=>a+f(x),0);
+const concepto = id => S.conceptos.find(c=>c.id===id);
+function toast(m){ const t=$('#toast'); t.textContent=m; t.classList.add('show'); setTimeout(()=>t.classList.remove('show'),1800); }
+function bar(p,cls=''){ return `<div class="bar ${cls}"><i style="width:${p.toFixed(1)}%"></i></div>`; }
+function estado(pagado,tot){ if(pagado<=0) return '<span class="pill no">Sin pagar</span>'; if(pagado>=tot-0.5) return '<span class="pill ok">Liquidado</span>'; return '<span class="pill part">Parcial</span>'; }
+
+/* ================== NAVEGACIÓN ================== */
+$('#nav').addEventListener('click', e=>{
+  const b=e.target.closest('button'); if(!b) return;
+  document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('active',x===b));
+  document.querySelectorAll('main section').forEach(s=>s.classList.toggle('active', s.id===b.dataset.tab));
+  location.hash=b.dataset.tab;
+});
+if(location.hash){ const b=document.querySelector(`nav button[data-tab="${location.hash.slice(1)}"]`); if(b) b.click(); }
+
+/* ================== DIÁLOGO ================== */
+function dialog(title, html, onOk, okText='Guardar'){
+  $('#dlgTitle').textContent=title; $('#dlgBody').innerHTML=html; $('#dlgOk').textContent=okText;
+  const d=$('#dlg'); d.returnValue='';
+  d.onclose=()=>{ if(d.returnValue==='ok'){ const r=onOk(); if(r===false){ d.showModal(); } } };
+  d.showModal();
+  const first=d.querySelector('.db input, .db select'); if(first) first.focus();
+}
+const val = id => document.getElementById(id).value.trim();
+const num = id => parseFloat(String(document.getElementById(id).value).replace(/[,$\s]/g,''))||0;
+
+/* ================== PAGOS A PROVEEDORES ================== */
+function openPago(id){
+  const p = id ? S.pagos.find(x=>x.id===id) : {fecha:today(),conceptoId:'',monto:'',metodo:'Transferencia',ref:'',nota:''};
+  const opts = S.conceptos.map(c=>{ const s=total(c)-pagadoDe(c.id); return `<option value="${c.id}" ${c.id===p.conceptoId?'selected':''}>${esc(c.nombre)} — saldo ${fmt0(s)}</option>`; }).join('');
+  dialog(id?'Editar pago':'Registrar pago a proveedor', `
+    <label>Concepto<select id="dC" required><option value="">Selecciona…</option>${opts}</select></label>
+    <div class="flex" style="align-items:stretch"><label style="flex:1">Fecha<input id="dF" type="date" value="${p.fecha}" required></label>
+    <label style="flex:1">Monto (MXN)<input id="dM" type="number" step="0.01" min="0.01" value="${p.monto}" required></label></div>
+    <div id="dInfo" class="hint"></div>
+    <div class="flex" style="align-items:stretch"><label style="flex:1">Forma de pago<select id="dMet">${['Transferencia','Efectivo','Cheque','Tarjeta','Otro'].map(m=>`<option ${m===p.metodo?'selected':''}>${m}</option>`).join('')}</select></label>
+    <label style="flex:1">Referencia / Factura<input id="dR" value="${esc(p.ref)}"></label></div>
+    <label>Nota<input id="dN" value="${esc(p.nota)}" placeholder="Ej. a cuenta de paneles, lote 1"></label>
+  `, ()=>{
+    const data={fecha:val('dF'),conceptoId:val('dC'),monto:num('dM'),metodo:val('dMet'),ref:val('dR'),nota:val('dN')};
+    if(!data.conceptoId||!data.fecha||data.monto<=0){ toast('Completa concepto, fecha y monto'); return false; }
+    if(id) Object.assign(p,data); else S.pagos.push({id:uid(),...data});
+    save(); toast(id?'Pago actualizado':'Pago registrado ✔');
+  });
+  const info=()=>{ const c=concepto(val('dC')); if(!c){$('#dInfo').innerHTML='';return;}
+    const prev = id && p.conceptoId===c.id ? p.monto : 0;
+    const saldo=total(c)-pagadoDe(c.id)+prev, m=num('dM');
+    $('#dInfo').innerHTML = `Total ${fmt(total(c))} · Saldo antes de este pago <b>${fmt(saldo)}</b>` + (m? ` · Quedaría <b>${fmt(saldo-m)}</b>`:'') + (m>saldo+0.5?' <span class="warn">⚠ Excede el saldo</span>':'')
+      + ` <button type="button" class="btn sm ghost" onclick="document.getElementById('dM').value=${round2(saldo)};this.parentNode.dispatchEvent(new Event('x'))">Liquidar</button>`;
+  };
+  $('#dC').onchange=info; $('#dM').oninput=info; $('#dInfo').addEventListener('x',info); info();
+}
+function delPago(id){ if(confirm('¿Eliminar este pago?')){ S.pagos=S.pagos.filter(p=>p.id!==id); save(); toast('Pago eliminado'); } }
+function pagoDesde(cid){ openPago(); $('#dC').value=cid; $('#dC').onchange(); }
+
+/* ================== CONCEPTOS ================== */
+function openConcepto(id){
+  const c = id ? concepto(id) : {nombre:'',corto:'',subtotal:'',iva:''};
+  dialog(id?'Editar concepto':'Nuevo concepto', `
+    <label>Nombre<input id="dNom" value="${esc(c.nombre)}" required></label>
+    <label>Nombre corto (para la libreta)<input id="dCor" value="${esc(c.corto)}"></label>
+    <div class="flex" style="align-items:stretch"><label style="flex:1">Costo MX (sin IVA)<input id="dSub" type="number" step="0.01" value="${c.subtotal}"></label>
+    <label style="flex:1">IVA<input id="dIva" type="number" step="0.01" value="${c.iva}"></label></div>
+    <button type="button" class="btn sm ghost" onclick="document.getElementById('dIva').value=(Math.round((parseFloat(document.getElementById('dSub').value)||0)*16)/100).toFixed(2)">Calcular IVA 16%</button>
+  `, ()=>{
+    const d={nombre:val('dNom'),corto:val('dCor')||val('dNom').slice(0,12),subtotal:num('dSub'),iva:num('dIva')};
+    if(!d.nombre){ toast('Falta el nombre'); return false; }
+    if(id) Object.assign(c,d); else S.conceptos.push({id:uid(),...d});
+    save(); toast('Concepto guardado');
+  });
+}
+function delConcepto(id){
+  if(S.pagos.some(p=>p.conceptoId===id)){ alert('Este concepto tiene pagos registrados. Elimina primero esos pagos.'); return; }
+  if(confirm('¿Eliminar este concepto?')){ S.conceptos=S.conceptos.filter(c=>c.id!==id); save(); }
+}
+
+/* ================== COBROS ================== */
+function openCobroProg(id){
+  const k = id ? S.cobros.find(x=>x.id===id) : {nombre:'',porcentaje:'',monto:'',fecha:'',condicion:''};
+  dialog(id?'Editar parcialidad':'Nueva parcialidad', `
+    <label>Nombre<input id="dNom" value="${esc(k.nombre)}"></label>
+    <div class="flex" style="align-items:stretch"><label style="flex:1">Porcentaje<input id="dP" type="number" step="0.01" value="${k.porcentaje}"></label>
+    <label style="flex:1">Monto (MXN)<input id="dM" type="number" step="0.01" value="${k.monto}"></label></div>
+    <label>Fecha programada (si aplica)<input id="dF" type="date" value="${k.fecha}"></label>
+    <label>Condición<input id="dCond" value="${esc(k.condicion)}"></label>
+  `, ()=>{
+    const d={nombre:val('dNom'),porcentaje:num('dP'),monto:num('dM'),fecha:val('dF'),condicion:val('dCond')};
+    if(id) Object.assign(k,d); else S.cobros.push({id:uid(),...d});
+    save();
+  });
+}
+function delCobroProg(id){
+  if(S.recibidos.some(r=>r.cobroId===id)){ alert('Esta parcialidad tiene cobros registrados. Elimínalos primero.'); return; }
+  if(confirm('¿Eliminar parcialidad?')){ S.cobros=S.cobros.filter(k=>k.id!==id); save(); }
+}
+function openRecibido(id, cobroId){
+  const r = id ? S.recibidos.find(x=>x.id===id) : {cobroId:cobroId||'',fecha:today(),monto:'',nota:''};
+  const opts=S.cobros.map(k=>`<option value="${k.id}" ${k.id===r.cobroId?'selected':''}>${esc(k.nombre)} (${k.porcentaje}%) — falta ${fmt0(k.monto-recibidoDe(k.id))}</option>`).join('');
+  dialog(id?'Editar cobro':'Registrar dinero recibido del cliente', `
+    <label>Parcialidad<select id="dK" required><option value="">Selecciona…</option>${opts}</select></label>
+    <div class="flex" style="align-items:stretch"><label style="flex:1">Fecha<input id="dF" type="date" value="${r.fecha}"></label>
+    <label style="flex:1">Monto recibido<input id="dM" type="number" step="0.01" value="${r.monto}"></label></div>
+    <label>Nota<input id="dN" value="${esc(r.nota)}"></label>
+  `, ()=>{
+    const d={cobroId:val('dK'),fecha:val('dF'),monto:num('dM'),nota:val('dN')};
+    if(!d.cobroId||d.monto<=0){ toast('Completa parcialidad y monto'); return false; }
+    if(id) Object.assign(r,d); else S.recibidos.push({id:uid(),...d});
+    save(); toast('Cobro registrado ✔');
+  });
+  if(!id && cobroId){ const k=S.cobros.find(x=>x.id===cobroId); $('#dM').value=round2(k.monto-recibidoDe(k.id)); }
+}
+function delRecibido(id){ if(confirm('¿Eliminar este cobro?')){ S.recibidos=S.recibidos.filter(r=>r.id!==id); save(); } }
+
+/* ================== GASTOS ================== */
+function openGasto(id){
+  const g = id ? S.gastos.find(x=>x.id===id) : {fecha:today(),descripcion:'',categoria:'Viáticos',monto:''};
+  const cats=[...new Set(['Viáticos','Trámites','Ingeniería','Gasolina','Herramienta','Otro',...S.gastos.map(x=>x.categoria)])];
+  dialog(id?'Editar gasto':'Registrar gasto operativo', `
+    <label>Descripción<input id="dD" value="${esc(g.descripcion)}" required></label>
+    <div class="flex" style="align-items:stretch"><label style="flex:1">Fecha<input id="dF" type="date" value="${g.fecha}"></label>
+    <label style="flex:1">Monto<input id="dM" type="number" step="0.01" value="${g.monto}"></label></div>
+    <label>Categoría<input id="dCat" list="catList" value="${esc(g.categoria)}"><datalist id="catList">${cats.map(c=>`<option value="${esc(c)}">`).join('')}</datalist></label>
+  `, ()=>{
+    const d={descripcion:val('dD'),fecha:val('dF'),monto:num('dM'),categoria:val('dCat')||'Otro'};
+    if(!d.descripcion||d.monto<=0){ toast('Completa descripción y monto'); return false; }
+    if(id) Object.assign(g,d); else S.gastos.push({id:uid(),...d});
+    save(); toast('Gasto registrado ✔');
+  });
+}
+function delGasto(id){ if(confirm('¿Eliminar gasto?')){ S.gastos=S.gastos.filter(g=>g.id!==id); save(); } }
+
+/* ================== RENDER ================== */
+function totales(){
+  const costo=sum(S.conceptos,total), pagado=sum(S.pagos,p=>p.monto);
+  const venta=sum(S.cobros,k=>k.monto), cobrado=sum(S.recibidos,r=>r.monto);
+  const gastos=sum(S.gastos,g=>g.monto);
+  return {costo,pagado,porPagar:costo-pagado,venta,cobrado,porCobrar:venta-cobrado,gastos,caja:cobrado-pagado-gastos,utilidad:venta-costo-gastos};
+}
+
+function render(){
+  const T=totales();
+  $('#hTitle').textContent=S.proyecto.empresa||'Cosmos Solaris';
+  $('#hSub').textContent=[S.proyecto.nombre,S.proyecto.cliente].filter(Boolean).join(' · ');
+  const lg=S.proyecto.logo;
+  $('#hLogo').className='logo'+(lg?' img':''); $('#hLogo').innerHTML=lg?`<img src="${lg}" alt="Logo">`:'';
+  $('#logoPrev').innerHTML=lg?`<img src="${lg}" alt="Logo">`:'Sin logo';
+  $('#btnQuitarLogo').style.display=lg?'':'none';
+
+  /* KPIs */
+  $('#kpis').innerHTML = `
+    <div class="card kpi"><div class="lbl">Costo total proveedores</div><div class="val">${fmt0(T.costo)}</div><div class="sub">${S.conceptos.length} conceptos · con IVA</div></div>
+    <div class="card kpi"><div class="lbl">Pagado a proveedores</div><div class="val pos">${fmt0(T.pagado)}</div>${bar(pct(T.pagado,T.costo))}<div class="sub">${pct(T.pagado,T.costo).toFixed(1)}% · ${S.pagos.length} pagos</div></div>
+    <div class="card kpi"><div class="lbl">Falta por pagar</div><div class="val neg">${fmt0(T.porPagar)}</div><div class="sub">Saldo pendiente a proveedores</div></div>
+    <div class="card kpi"><div class="lbl">Cobrado al cliente</div><div class="val">${fmt0(T.cobrado)}</div>${bar(pct(T.cobrado,T.venta),'blue')}<div class="sub">de ${fmt0(T.venta)} · falta ${fmt0(T.porCobrar)}</div></div>
+    <div class="card kpi"><div class="lbl">Dinero disponible (caja)</div><div class="val ${T.caja>=0?'pos':'neg'}">${fmt0(T.caja)}</div><div class="sub">Cobrado − pagado − gastos</div></div>
+    <div class="card kpi"><div class="lbl">Gastos operativos</div><div class="val">${fmt0(T.gastos)}</div>${bar(pct(T.gastos,S.proyecto.presupuestoGastos),'sun')}<div class="sub">Presupuesto ${fmt0(S.proyecto.presupuestoGastos)}</div></div>
+  `;
+
+  /* Avance por concepto */
+  $('#avance').innerHTML = S.conceptos.map(c=>{ const t=total(c), p=pagadoDe(c.id);
+    return `<div style="margin-bottom:12px"><div class="flex" style="justify-content:space-between"><span><b>${esc(c.nombre)}</b></span><span class="muted">${fmt0(p)} / ${fmt0(t)}</span></div>${bar(pct(p,t))}<div class="hint">Falta ${fmt0(t-p)} · ${pct(p,t).toFixed(0)}%</div></div>`; }).join('');
+
+  /* Cobros resumen */
+  $('#proxCobros').innerHTML = S.cobros.map(k=>{ const r=recibidoDe(k.id); return `<div class="flex" style="justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--line)">
+    <div><b>${esc(k.nombre)}</b> <span class="muted">${k.porcentaje}%</span><div class="hint" style="margin:0">${esc(k.condicion)}</div></div>
+    <div style="text-align:right">${fmt0(k.monto)}<div>${cobroEstado(k,r)}</div></div></div>`; }).join('');
+
+  /* Últimos movimientos */
+  const movs=[...S.pagos.map(p=>({f:p.fecha,t:'Pago · '+(concepto(p.conceptoId)?.corto||'?'),m:-p.monto})),
+              ...S.recibidos.map(r=>({f:r.fecha,t:'Cobro · '+(S.cobros.find(k=>k.id===r.cobroId)?.nombre||''),m:r.monto})),
+              ...S.gastos.map(g=>({f:g.fecha,t:'Gasto · '+g.descripcion,m:-g.monto}))].sort((a,b)=>b.f.localeCompare(a.f)).slice(0,8);
+  $('#ultimos').innerHTML = movs.length? `<table>${movs.map(m=>`<tr><td class="muted">${fdate(m.f)}</td><td>${esc(m.t)}</td><td class="n ${m.m>=0?'pos':'neg'}">${m.m>=0?'+':''}${fmt0(m.m)}</td></tr>`).join('')}</table>` : '<div class="empty">Aún no hay movimientos</div>';
+
+  /* Tabla conceptos */
+  $('#tConceptos').innerHTML = `<thead><tr><th>Concepto</th><th class="n">Costo MX</th><th class="n">IVA</th><th class="n">Total</th><th class="n">Pagado</th><th class="n">Saldo</th><th style="width:130px">Avance</th><th>Estado</th><th class="no-print"></th></tr></thead><tbody>`+
+    S.conceptos.map(c=>{const t=total(c),p=pagadoDe(c.id);return `<tr><td>${esc(c.nombre)}</td><td class="n">${fmt(c.subtotal)}</td><td class="n muted">${fmt(c.iva)}</td><td class="n"><b>${fmt(t)}</b></td><td class="n pos">${fmt(p)}</td><td class="n ${t-p>0.5?'neg':''}">${fmt(t-p)}</td><td>${bar(pct(p,t))}</td><td>${estado(p,t)}</td>
+    <td class="n no-print"><button class="btn sm ghost" onclick="pagoDesde('${c.id}')">+ Pago</button><button class="icon" title="Editar" onclick="openConcepto('${c.id}')">✏️</button><button class="icon" title="Eliminar" onclick="delConcepto('${c.id}')">🗑</button></td></tr>`}).join('')+
+    `</tbody><tfoot><tr><td>TOTAL</td><td class="n">${fmt(sum(S.conceptos,c=>c.subtotal))}</td><td class="n">${fmt(sum(S.conceptos,c=>c.iva))}</td><td class="n">${fmt(T.costo)}</td><td class="n pos">${fmt(T.pagado)}</td><td class="n neg">${fmt(T.porPagar)}</td><td>${bar(pct(T.pagado,T.costo))}</td><td>${pct(T.pagado,T.costo).toFixed(1)}%</td><td></td></tr></tfoot>`;
+
+  renderPagos(); renderLibreta(); renderCobros(); renderGastos();
+
+  /* Ajustes */
+  $('#pEmpresa').value=S.proyecto.empresa||''; $('#pNombre').value=S.proyecto.nombre||''; $('#pCliente').value=S.proyecto.cliente||''; $('#pPresGastos').value=S.proyecto.presupuestoGastos||0;
+  $('#lastBackup').textContent = S.lastBackup ? 'Último respaldo descargado: '+new Date(S.lastBackup).toLocaleString('es-MX') : 'Todavía no has descargado ningún respaldo.';
+}
+
+function cobroEstado(k,r){
+  if(r>=k.monto-0.5) return '<span class="pill ok">Cobrado</span>';
+  if(r>0) return `<span class="pill part">Parcial ${fmt0(r)}</span>`;
+  if(k.fecha && k.fecha<today()) return '<span class="pill late">Vencido</span>';
+  return '<span class="pill no">Pendiente</span>';
+}
+
+function renderPagos(){
+  const sel=$('#fConcepto'), cur=sel.value;
+  sel.innerHTML='<option value="">Todos los conceptos</option>'+S.conceptos.map(c=>`<option value="${c.id}">${esc(c.nombre)}</option>`).join('');
+  sel.value=cur;
+  const list=S.pagos.filter(p=>!cur||p.conceptoId===cur).sort((a,b)=>b.fecha.localeCompare(a.fecha));
+  $('#tPagos').innerHTML = list.length ? `<thead><tr><th>Fecha</th><th>Concepto</th><th class="n">Monto</th><th>Forma</th><th>Referencia</th><th>Nota</th><th class="no-print"></th></tr></thead><tbody>`+
+    list.map(p=>`<tr><td>${fdate(p.fecha)}</td><td>${esc(concepto(p.conceptoId)?.nombre||'—')}</td><td class="n"><b>${fmt(p.monto)}</b></td><td>${esc(p.metodo)}</td><td>${esc(p.ref)}</td><td class="muted">${esc(p.nota)}</td>
+    <td class="n no-print"><button class="icon" onclick="openPago('${p.id}')">✏️</button><button class="icon" onclick="delPago('${p.id}')">🗑</button></td></tr>`).join('')+
+    `</tbody><tfoot><tr><td colspan="2">Total ${cur?'del concepto':'pagado'}</td><td class="n">${fmt(sum(list,p=>p.monto))}</td><td colspan="4"></td></tr></tfoot>`
+    : '<tr><td class="empty">No hay pagos registrados. Usa “+ Registrar pago”.</td></tr>';
+}
+
+function renderLibreta(){
+  const cs=S.conceptos;
+  const pagos=[...S.pagos].sort((a,b)=>a.fecha.localeCompare(b.fecha));
+  let h=`<thead><tr><th>Concepto</th>${cs.map(c=>`<th class="n">${esc(c.corto||c.nombre)}</th>`).join('')}<th class="n">Total</th></tr></thead><tbody>`;
+  h+=`<tr class="costo"><td>Costo</td>${cs.map(c=>`<td class="n">${fmt0(total(c))}</td>`).join('')}<td class="n">${fmt0(sum(cs,total))}</td></tr>`;
+  pagos.forEach((p,i)=>{ h+=`<tr><td>${i+1}º pago · ${fdate(p.fecha)}</td>${cs.map(c=>`<td class="n">${c.id===p.conceptoId?fmt0(p.monto):'<span class="muted">—</span>'}</td>`).join('')}<td class="n">${fmt0(p.monto)}</td></tr>`; });
+  if(!pagos.length) h+=`<tr><td colspan="${cs.length+2}" class="empty">Aquí aparecerá cada pago que registres</td></tr>`;
+  h+=`<tr><td><b>Pagado</b></td>${cs.map(c=>`<td class="n pos">${fmt0(pagadoDe(c.id))}</td>`).join('')}<td class="n pos">${fmt0(sum(S.pagos,p=>p.monto))}</td></tr>`;
+  h+=`<tr class="saldo"><td>SALDO</td>${cs.map(c=>`<td class="n">${fmt0(total(c)-pagadoDe(c.id))}</td>`).join('')}<td class="n">${fmt0(sum(cs,total)-sum(S.pagos,p=>p.monto))}</td></tr></tbody>`;
+  $('#tLibreta').innerHTML=h;
+}
+
+function renderCobros(){
+  const T=totales();
+  $('#kpisCobros').innerHTML=`
+    <div class="card kpi"><div class="lbl">Precio de venta (con IVA)</div><div class="val">${fmt0(T.venta)}</div></div>
+    <div class="card kpi"><div class="lbl">Cobrado</div><div class="val pos">${fmt0(T.cobrado)}</div>${bar(pct(T.cobrado,T.venta),'blue')}</div>
+    <div class="card kpi"><div class="lbl">Por cobrar</div><div class="val neg">${fmt0(T.porCobrar)}</div></div>
+    <div class="card kpi"><div class="lbl">Margen estimado</div><div class="val">${fmt0(T.utilidad)}</div><div class="sub">Venta − costo proveedores − gastos</div></div>`;
+  $('#tCobros').innerHTML=`<thead><tr><th>Parcialidad</th><th class="n">%</th><th class="n">Monto</th><th>Fecha / condición</th><th class="n">Recibido</th><th class="n">Falta</th><th>Estado</th><th class="no-print"></th></tr></thead><tbody>`+
+    S.cobros.map(k=>{const r=recibidoDe(k.id);return `<tr><td><b>${esc(k.nombre)}</b></td><td class="n">${k.porcentaje}%</td><td class="n">${fmt(k.monto)}</td><td>${esc(k.condicion)}${k.fecha?` <span class="muted">(${fdate(k.fecha)})</span>`:''}</td><td class="n pos">${fmt(r)}</td><td class="n">${fmt(k.monto-r)}</td><td>${cobroEstado(k,r)}</td>
+    <td class="n no-print"><button class="btn sm ghost" onclick="openRecibido(null,'${k.id}')">+ Cobro</button><button class="icon" onclick="openCobroProg('${k.id}')">✏️</button><button class="icon" onclick="delCobroProg('${k.id}')">🗑</button></td></tr>`}).join('')+
+    `</tbody><tfoot><tr><td>TOTAL</td><td class="n">${sum(S.cobros,k=>k.porcentaje)}%</td><td class="n">${fmt(T.venta)}</td><td></td><td class="n pos">${fmt(T.cobrado)}</td><td class="n">${fmt(T.porCobrar)}</td><td></td><td></td></tr></tfoot>`;
+  const rs=[...S.recibidos].sort((a,b)=>b.fecha.localeCompare(a.fecha));
+  $('#tRecibidos').innerHTML = rs.length? `<thead><tr><th>Fecha</th><th>Parcialidad</th><th class="n">Monto</th><th>Nota</th><th class="no-print"></th></tr></thead><tbody>`+
+    rs.map(r=>`<tr><td>${fdate(r.fecha)}</td><td>${esc(S.cobros.find(k=>k.id===r.cobroId)?.nombre||'—')}</td><td class="n pos"><b>${fmt(r.monto)}</b></td><td class="muted">${esc(r.nota)}</td><td class="n no-print"><button class="icon" onclick="openRecibido('${r.id}')">✏️</button><button class="icon" onclick="delRecibido('${r.id}')">🗑</button></td></tr>`).join('')+'</tbody>'
+    : '<tr><td class="empty">Aún no registras dinero recibido del cliente.</td></tr>';
+}
+
+function renderGastos(){
+  const T=totales(), pres=S.proyecto.presupuestoGastos||0;
+  const porCat={}; S.gastos.forEach(g=>porCat[g.categoria]=(porCat[g.categoria]||0)+g.monto);
+  $('#kpisGastos').innerHTML=`
+    <div class="card kpi"><div class="lbl">Gastado</div><div class="val">${fmt0(T.gastos)}</div>${bar(pct(T.gastos,pres),'sun')}<div class="sub">${pct(T.gastos,pres).toFixed(1)}% del presupuesto</div></div>
+    <div class="card kpi"><div class="lbl">Presupuesto restante</div><div class="val ${pres-T.gastos>=0?'pos':'neg'}">${fmt0(pres-T.gastos)}</div><div class="sub">de ${fmt0(pres)}</div></div>
+    <div class="card kpi"><div class="lbl">Por categoría</div><div class="sub" style="font-size:13px;color:var(--ink)">${Object.entries(porCat).map(([c,m])=>`${esc(c)}: <b>${fmt0(m)}</b>`).join('<br>')||'—'}</div></div>`;
+  const gs=[...S.gastos].sort((a,b)=>b.fecha.localeCompare(a.fecha));
+  $('#tGastos').innerHTML = gs.length? `<thead><tr><th>Fecha</th><th>Descripción</th><th>Categoría</th><th class="n">Monto</th><th class="no-print"></th></tr></thead><tbody>`+
+    gs.map(g=>`<tr><td>${fdate(g.fecha)}</td><td>${esc(g.descripcion)}</td><td>${esc(g.categoria)}</td><td class="n"><b>${fmt(g.monto)}</b></td><td class="n no-print"><button class="icon" onclick="openGasto('${g.id}')">✏️</button><button class="icon" onclick="delGasto('${g.id}')">🗑</button></td></tr>`).join('')+
+    `</tbody><tfoot><tr><td colspan="3">TOTAL</td><td class="n">${fmt(T.gastos)}</td><td></td></tr></tfoot>` : '<tr><td class="empty">Sin gastos</td></tr>';
+}
+
+/* ================== AJUSTES / RESPALDO ================== */
+function saveProyecto(e){ e.preventDefault(); Object.assign(S.proyecto,{empresa:val('pEmpresa'),nombre:val('pNombre'),cliente:val('pCliente'),presupuestoGastos:num('pPresGastos')}); save(); toast('Datos guardados'); }
+function loadLogo(e){
+  const f=e.target.files[0]; if(!f) return;
+  const rd=new FileReader();
+  rd.onload=()=>{
+    const img=new Image();
+    img.onload=()=>{
+      // Reducir tamaño para que quepa bien en el almacenamiento del navegador
+      const max=400, k=Math.min(1, max/Math.max(img.width,img.height));
+      const cv=document.createElement('canvas'); cv.width=Math.round(img.width*k); cv.height=Math.round(img.height*k);
+      cv.getContext('2d').drawImage(img,0,0,cv.width,cv.height);
+      S.proyecto.logo=cv.toDataURL('image/png'); save(); toast('Logo cargado ✔');
+    };
+    img.onerror=()=>alert('No se pudo leer la imagen.');
+    img.src=rd.result;
+  };
+  rd.readAsDataURL(f); e.target.value='';
+}
+function quitarLogo(){ if(confirm('¿Quitar el logo?')){ delete S.proyecto.logo; save(); } }
+function download(name, text, type){ const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([text],{type})); a.download=name; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),1000); }
+function exportJSON(){ S.lastBackup=new Date().toISOString(); save(); download(`respaldo-cosmos-solaris-${today()}.json`, JSON.stringify(S,null,2),'application/json'); }
+function importJSON(e){
+  const f=e.target.files[0]; if(!f) return;
+  const rd=new FileReader(); rd.onload=()=>{ try{ const d=JSON.parse(rd.result); if(!d.conceptos||!d.pagos) throw 0;
+    if(confirm('Esto reemplazará los datos actuales con los del respaldo. ¿Continuar?')){ S=d; save(); toast('Respaldo cargado ✔'); } }catch(err){ alert('El archivo no es un respaldo válido.'); } e.target.value=''; };
+  rd.readAsText(f);
+}
+function exportCSV(){
+  const rows=[['Fecha','Concepto','Monto','Forma de pago','Referencia','Nota']].concat([...S.pagos].sort((a,b)=>a.fecha.localeCompare(b.fecha)).map(p=>[p.fecha,concepto(p.conceptoId)?.nombre||'',p.monto,p.metodo,p.ref,p.nota]));
+  download(`pagos-cosmos-solaris-${today()}.csv`, '﻿'+rows.map(r=>r.map(x=>`"${String(x??'').replace(/"/g,'""')}"`).join(',')).join('\n'),'text/csv');
+}
+function resetAll(){ if(confirm('Se borrarán TODOS los pagos, cobros y cambios, y se volverá a los datos originales del Excel. ¿Seguro?') && confirm('¿Ya descargaste un respaldo? Esta acción no se puede deshacer.')){ S=SEED(); save(); toast('Datos restablecidos'); } }
+
+render();
+</script>
+</body>
+</html>
