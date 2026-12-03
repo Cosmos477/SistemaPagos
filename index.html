@@ -62,9 +62,6 @@
   .flex{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
   .mb{margin-bottom:14px}
   .muted{color:var(--muted)}
-  .ledger td,.ledger th{font-size:12.5px;white-space:nowrap}
-  .ledger .saldo td{background:#fff7e6;font-weight:700}
-  .ledger .costo td{background:#eef3fb;font-weight:700}
   dialog{border:0;border-radius:14px;padding:0;max-width:520px;width:92%;box-shadow:0 20px 60px rgba(0,0,0,.25)}
   dialog .dh{padding:14px 18px;border-bottom:1px solid var(--line);font-weight:700}
   dialog .db{padding:18px;display:grid;gap:10px}
@@ -89,9 +86,9 @@
   <button data-tab="resumen" class="active">📊 Resumen</button>
   <button data-tab="conceptos">🧾 Costos por concepto</button>
   <button data-tab="pagos">💸 Pagos a proveedores</button>
-  <button data-tab="libreta">📒 Libreta</button>
   <button data-tab="cobros">💰 Cobros del cliente</button>
   <button data-tab="gastos">🚗 Gastos operativos</button>
+  <button data-tab="cuentas">🏦 ¿Dónde está el dinero?</button>
   <button data-tab="ajustes">⚙️ Ajustes y respaldo</button>
 </nav>
 
@@ -105,6 +102,10 @@
         <div id="avance"></div>
       </div>
       <div class="grid" style="align-content:start">
+        <div class="card">
+          <h2>¿Dónde está el dinero? <span class="right"><button class="btn sm ghost" onclick="irA('cuentas')">Ver cuentas</button></span></h2>
+          <div id="resCuentas"></div>
+        </div>
         <div class="card">
           <h2>Cobros al cliente</h2>
           <div id="proxCobros"></div>
@@ -138,13 +139,6 @@
     </div>
   </section>
 
-  <!-- LIBRETA -->
-  <section id="libreta">
-    <div class="card">
-      <h2>Vista libreta <span class="right muted" style="font-weight:400;font-size:12px">Conceptos en columnas · cada pago en una fila · saldo al final</span></h2>
-      <div class="tbl-wrap"><table class="ledger" id="tLibreta"></table></div>
-    </div>
-  </section>
 
   <!-- COBROS -->
   <section id="cobros">
@@ -165,6 +159,20 @@
     <div class="card">
       <h2>Gastos operativos (viáticos, trámites, etc.) <span class="right"><button class="btn sm sun" onclick="openGasto()">+ Registrar gasto</button></span></h2>
       <div class="tbl-wrap"><table id="tGastos"></table></div>
+    </div>
+  </section>
+
+  <!-- CUENTAS -->
+  <section id="cuentas">
+    <div class="grid kpis mb" id="kpisCuentas"></div>
+    <div class="card mb">
+      <h2>Cuentas y efectivo <span class="right flex"><button class="btn sm ghost" onclick="openCuenta()">+ Agregar cuenta</button><button class="btn sm sun" onclick="openTransfer()">⇄ Mover dinero entre cuentas</button></span></h2>
+      <div class="tbl-wrap"><table id="tCuentas"></table></div>
+      <p class="hint">El saldo de cada cuenta se calcula solo: <b>saldo inicial + cobros depositados ahí − pagos y gastos hechos desde ahí ± movimientos entre cuentas</b>. Por eso, al registrar un cobro, pago o gasto, indica de qué cuenta entra o sale el dinero.</p>
+    </div>
+    <div class="card">
+      <h2>Movimientos entre cuentas</h2>
+      <div class="tbl-wrap"><table id="tTransf"></table></div>
     </div>
   </section>
 
@@ -217,7 +225,7 @@
 
 <script>
 /* ================== DATOS INICIALES (del Excel) ================== */
-const KEY = 'cosmos_solaris_planta700_v1';
+const KEY = 'cosmos_solaris_planta700_v2';
 const SEED = () => ({
   proyecto:{empresa:'Cosmos Solaris', nombre:'Sistema 700 kW · Recicladora de plásticos', cliente:'', presupuestoGastos:500000},
   conceptos:[
@@ -239,18 +247,24 @@ const SEED = () => ({
     {id:'k4', nombre:'Finiquito por avance', porcentaje:50, monto:4426560, fecha:'', condicion:'De acuerdo a los avances de obra'},
   ],
   recibidos:[],
-  gastos:[
-    {id:'g1', fecha:'2026-10-01', descripcion:'1 viaje a Guadalajara', categoria:'Viáticos', monto:4200},
-    {id:'g2', fecha:'2026-11-01', descripcion:'2 viajes a Guadalajara', categoria:'Viáticos', monto:4500},
-    {id:'g3', fecha:'2026-11-01', descripcion:'3 viajes a Guadalajara', categoria:'Ingeniería', monto:7000},
-    {id:'g4', fecha:'2026-11-01', descripcion:'SAT', categoria:'Trámites', monto:1500},
-    {id:'g5', fecha:'2026-11-01', descripcion:'Escritura', categoria:'Trámites', monto:2500},
+  gastos:[],
+  cuentas:[
+    {id:'a1', nombre:'Banco', tipo:'Banco', inicial:0},
+    {id:'a2', nombre:'Efectivo', tipo:'Efectivo', inicial:0},
   ],
+  transferencias:[],
   lastBackup:null
 });
 
 let S = load();
-function load(){ try{ const d = JSON.parse(localStorage.getItem(KEY)||'null'); if(d && d.conceptos) return d; }catch(e){} return SEED(); }
+function completar(d){ const s=SEED(); for(const k of ['cuentas','transferencias','gastos','pagos','recibidos','cobros']) if(!Array.isArray(d[k])) d[k]=s[k]; return d; }
+function load(){
+  try{ const d = JSON.parse(localStorage.getItem(KEY)||'null'); if(d && d.conceptos) return completar(d); }catch(e){}
+  const s=SEED();
+  // Versión anterior: solo se conservan los datos del proyecto (nombre, logo); pagos y gastos empiezan en cero
+  try{ const old=JSON.parse(localStorage.getItem('cosmos_solaris_planta700_v1')||'null'); if(old&&old.proyecto) s.proyecto=old.proyecto; }catch(e){}
+  return s;
+}
 function save(){
   try{ localStorage.setItem(KEY, JSON.stringify(S)); }
   catch(e){ setTimeout(()=>toast('⚠ Este navegador no permite guardar. Descarga un respaldo.'),1900); }
@@ -293,12 +307,86 @@ function dialog(title, html, onOk, okText='Guardar'){
   d.showModal();
   const first=d.querySelector('.db input, .db select'); if(first) first.focus();
 }
+function confirmar(msg, onYes, okText='Eliminar'){ dialog('Confirmar', `<div style="line-height:1.5">${msg}</div>`, onYes, okText); }
+function aviso(msg){ dialog('Aviso', `<div style="line-height:1.5">${esc(msg)}</div>`, ()=>{}, 'Entendido'); }
+function irA(tab){ document.querySelector(`nav button[data-tab="${tab}"]`).click(); window.scrollTo(0,0); }
 const val = id => document.getElementById(id).value.trim();
+
+/* ================== CUENTAS (¿dónde está el dinero?) ================== */
+const cuenta = id => S.cuentas.find(a=>a.id===id);
+const nomCuenta = id => cuenta(id)?.nombre || '—';
+function movCuenta(id){
+  const entra = sum(S.recibidos.filter(r=>r.cuentaId===id),r=>r.monto) + sum(S.transferencias.filter(t=>t.a===id),t=>t.monto);
+  const sale  = sum(S.pagos.filter(p=>p.cuentaId===id),p=>p.monto) + sum(S.gastos.filter(g=>g.cuentaId===id),g=>g.monto) + sum(S.transferencias.filter(t=>t.de===id),t=>t.monto);
+  const c=cuenta(id); return {inicial:c?.inicial||0, entra, sale, saldo:(c?.inicial||0)+entra-sale};
+}
+function cuentaUsada(id){ return [...S.recibidos,...S.pagos,...S.gastos].some(x=>x.cuentaId===id) || S.transferencias.some(t=>t.de===id||t.a===id); }
+function cuentaSelect(idSel, label, sel){
+  const opts=S.cuentas.map(a=>`<option value="${a.id}" ${a.id===sel?'selected':''}>${esc(a.nombre)} — saldo ${fmt0(movCuenta(a.id).saldo)}</option>`).join('');
+  return `<label>${label}<select id="${idSel}"><option value="">Sin especificar</option>${opts}</select></label>`;
+}
+const defCuenta = () => S.cuentas[0]?.id || '';
+function openCuenta(id){
+  const a = id ? cuenta(id) : {nombre:'',tipo:'Banco',detalle:'',inicial:0};
+  dialog(id?'Editar cuenta':'Nueva cuenta', `
+    <label>Nombre<input id="dNom" value="${esc(a.nombre)}" placeholder="Ej. BBVA empresa, Banorte, Caja chica…" required></label>
+    <label>Tipo<select id="dTipo">${['Banco','Efectivo','Tarjeta','Inversión','Otro'].map(t=>`<option ${t===a.tipo?'selected':''}>${t}</option>`).join('')}</select></label>
+    <label>Detalle (opcional)<input id="dDet" value="${esc(a.detalle||'')}" placeholder="Últimos 4 dígitos, a nombre de…"></label>
+    <label>Saldo inicial (lo que ya había antes de registrar movimientos)<input id="dIni" type="number" step="0.01" value="${a.inicial||0}"></label>
+  `, ()=>{
+    const d={nombre:val('dNom'),tipo:val('dTipo'),detalle:val('dDet'),inicial:num('dIni')};
+    if(!d.nombre){ toast('Falta el nombre'); return false; }
+    if(id) Object.assign(a,d); else S.cuentas.push({id:uid(),...d});
+    save(); toast('Cuenta guardada ✔');
+  });
+}
+function delCuenta(id){
+  if(cuentaUsada(id)){ aviso('Esta cuenta tiene movimientos registrados. Cámbialos a otra cuenta o elimínalos primero.'); return; }
+  confirmar(`¿Eliminar la cuenta <b>${esc(nomCuenta(id))}</b>?`, ()=>{ S.cuentas=S.cuentas.filter(a=>a.id!==id); save(); });
+}
+function openTransfer(id){
+  if(S.cuentas.length<2){ aviso('Necesitas al menos dos cuentas para mover dinero entre ellas.'); return; }
+  const t = id ? S.transferencias.find(x=>x.id===id) : {fecha:today(),de:S.cuentas[0].id,a:S.cuentas[1].id,monto:'',nota:''};
+  const sel=(idS,v)=>`<select id="${idS}">${S.cuentas.map(a=>`<option value="${a.id}" ${a.id===v?'selected':''}>${esc(a.nombre)}</option>`).join('')}</select>`;
+  dialog(id?'Editar movimiento':'Mover dinero entre cuentas', `
+    <div class="flex" style="align-items:stretch"><label style="flex:1">De<span>${sel('dDe',t.de)}</span></label><label style="flex:1">A<span>${sel('dA',t.a)}</span></label></div>
+    <div class="flex" style="align-items:stretch"><label style="flex:1">Fecha<input id="dF" type="date" value="${t.fecha}"></label>
+    <label style="flex:1">Monto<input id="dM" type="number" step="0.01" value="${t.monto}"></label></div>
+    <label>Nota<input id="dN" value="${esc(t.nota)}" placeholder="Ej. retiro para pagar en efectivo"></label>
+  `, ()=>{
+    const d={fecha:val('dF'),de:val('dDe'),a:val('dA'),monto:num('dM'),nota:val('dN')};
+    if(d.de===d.a){ toast('Elige dos cuentas distintas'); return false; }
+    if(d.monto<=0){ toast('Falta el monto'); return false; }
+    if(id) Object.assign(t,d); else S.transferencias.push({id:uid(),...d});
+    save(); toast('Movimiento registrado ✔');
+  });
+  document.querySelectorAll('#dlgBody label span select').forEach(s=>s.style.width='100%');
+}
+function delTransfer(id){ confirmar('¿Eliminar este movimiento entre cuentas?', ()=>{ S.transferencias=S.transferencias.filter(t=>t.id!==id); save(); }); }
+function renderCuentas(){
+  const filas=S.cuentas.map(a=>({a,...movCuenta(a.id)}));
+  const tot=sum(filas,f=>f.saldo);
+  const sinCuenta = sum(S.recibidos.filter(r=>!cuenta(r.cuentaId)),r=>r.monto) - sum(S.pagos.filter(p=>!cuenta(p.cuentaId)),p=>p.monto) - sum(S.gastos.filter(g=>!cuenta(g.cuentaId)),g=>g.monto);
+  const icon=t=>({Banco:'🏦',Efectivo:'💵',Tarjeta:'💳',Inversión:'📈'}[t]||'💼');
+  $('#kpisCuentas').innerHTML = `<div class="card kpi"><div class="lbl">Total disponible</div><div class="val ${tot>=0?'pos':'neg'}">${fmt0(tot)}</div><div class="sub">Suma de todas las cuentas</div></div>` +
+    filas.map(f=>`<div class="card kpi"><div class="lbl">${icon(f.a.tipo)} ${esc(f.a.nombre)}</div><div class="val ${f.saldo>=0?'':'neg'}">${fmt0(f.saldo)}</div><div class="sub">${tot>0&&f.saldo>0?(f.saldo/tot*100).toFixed(0)+'% del total':'&nbsp;'}</div></div>`).join('');
+  $('#tCuentas').innerHTML = `<thead><tr><th>Cuenta</th><th>Tipo</th><th class="n">Saldo inicial</th><th class="n">Entradas</th><th class="n">Salidas</th><th class="n">Saldo actual</th><th class="no-print"></th></tr></thead><tbody>`+
+    filas.map(f=>`<tr><td><b>${esc(f.a.nombre)}</b>${f.a.detalle?`<div class="hint" style="margin:0">${esc(f.a.detalle)}</div>`:''}</td><td>${icon(f.a.tipo)} ${esc(f.a.tipo)}</td><td class="n">${fmt(f.inicial)}</td><td class="n pos">${fmt(f.entra)}</td><td class="n neg">${fmt(f.sale)}</td><td class="n"><b>${fmt(f.saldo)}</b></td>
+    <td class="n no-print"><button class="icon" title="Editar" onclick="openCuenta('${f.a.id}')">✏️</button><button class="icon" title="Eliminar" onclick="delCuenta('${f.a.id}')">🗑</button></td></tr>`).join('')+
+    `</tbody><tfoot><tr><td colspan="2">TOTAL</td><td class="n">${fmt(sum(filas,f=>f.inicial))}</td><td class="n pos">${fmt(sum(filas,f=>f.entra))}</td><td class="n neg">${fmt(sum(filas,f=>f.sale))}</td><td class="n">${fmt(tot)}</td><td></td></tr></tfoot>`;
+  if(Math.abs(sinCuenta)>0.5) $('#tCuentas').insertAdjacentHTML('beforeend', `<tr><td colspan="7" class="warn">⚠ Hay ${fmt(Math.abs(sinCuenta))} en movimientos sin cuenta asignada. Edítalos (✏️) para indicar la cuenta.</td></tr>`);
+  const ts=[...S.transferencias].sort((a,b)=>b.fecha.localeCompare(a.fecha));
+  $('#tTransf').innerHTML = ts.length ? `<thead><tr><th>Fecha</th><th>De</th><th>A</th><th class="n">Monto</th><th>Nota</th><th class="no-print"></th></tr></thead><tbody>`+
+    ts.map(t=>`<tr><td>${fdate(t.fecha)}</td><td>${esc(nomCuenta(t.de))}</td><td>${esc(nomCuenta(t.a))}</td><td class="n"><b>${fmt(t.monto)}</b></td><td class="muted">${esc(t.nota)}</td><td class="n no-print"><button class="icon" onclick="openTransfer('${t.id}')">✏️</button><button class="icon" onclick="delTransfer('${t.id}')">🗑</button></td></tr>`).join('')+'</tbody>'
+    : '<tr><td class="empty">Sin movimientos entre cuentas. Úsalo cuando retires efectivo del banco o pases dinero de una cuenta a otra.</td></tr>';
+  $('#resCuentas').innerHTML = filas.map(f=>`<div class="flex" style="justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--line)"><span>${icon(f.a.tipo)} ${esc(f.a.nombre)}</span><b class="${f.saldo<0?'neg':''}">${fmt0(f.saldo)}</b></div>`).join('') +
+    `<div class="flex" style="justify-content:space-between;padding:8px 0 0"><b>Total</b><b class="${tot>=0?'pos':'neg'}">${fmt0(tot)}</b></div>`;
+}
 const num = id => parseFloat(String(document.getElementById(id).value).replace(/[,$\s]/g,''))||0;
 
 /* ================== PAGOS A PROVEEDORES ================== */
 function openPago(id){
-  const p = id ? S.pagos.find(x=>x.id===id) : {fecha:today(),conceptoId:'',monto:'',metodo:'Transferencia',ref:'',nota:''};
+  const p = id ? S.pagos.find(x=>x.id===id) : {fecha:today(),conceptoId:'',monto:'',metodo:'Transferencia',cuentaId:defCuenta(),ref:'',nota:''};
   const opts = S.conceptos.map(c=>{ const s=total(c)-pagadoDe(c.id); return `<option value="${c.id}" ${c.id===p.conceptoId?'selected':''}>${esc(c.nombre)} — saldo ${fmt0(s)}</option>`; }).join('');
   dialog(id?'Editar pago':'Registrar pago a proveedor', `
     <label>Concepto<select id="dC" required><option value="">Selecciona…</option>${opts}</select></label>
@@ -307,9 +395,10 @@ function openPago(id){
     <div id="dInfo" class="hint"></div>
     <div class="flex" style="align-items:stretch"><label style="flex:1">Forma de pago<select id="dMet">${['Transferencia','Efectivo','Cheque','Tarjeta','Otro'].map(m=>`<option ${m===p.metodo?'selected':''}>${m}</option>`).join('')}</select></label>
     <label style="flex:1">Referencia / Factura<input id="dR" value="${esc(p.ref)}"></label></div>
+    ${cuentaSelect('dCta','¿De qué cuenta salió el dinero?',p.cuentaId)}
     <label>Nota<input id="dN" value="${esc(p.nota)}" placeholder="Ej. a cuenta de paneles, lote 1"></label>
   `, ()=>{
-    const data={fecha:val('dF'),conceptoId:val('dC'),monto:num('dM'),metodo:val('dMet'),ref:val('dR'),nota:val('dN')};
+    const data={fecha:val('dF'),conceptoId:val('dC'),monto:num('dM'),metodo:val('dMet'),cuentaId:val('dCta'),ref:val('dR'),nota:val('dN')};
     if(!data.conceptoId||!data.fecha||data.monto<=0){ toast('Completa concepto, fecha y monto'); return false; }
     if(id) Object.assign(p,data); else S.pagos.push({id:uid(),...data});
     save(); toast(id?'Pago actualizado':'Pago registrado ✔');
@@ -322,7 +411,7 @@ function openPago(id){
   };
   $('#dC').onchange=info; $('#dM').oninput=info; $('#dInfo').addEventListener('x',info); info();
 }
-function delPago(id){ if(confirm('¿Eliminar este pago?')){ S.pagos=S.pagos.filter(p=>p.id!==id); save(); toast('Pago eliminado'); } }
+function delPago(id){ const p=S.pagos.find(x=>x.id===id); confirmar(`¿Eliminar el pago de <b>${fmt(p.monto)}</b> a ${esc(concepto(p.conceptoId)?.nombre||'')}?`, ()=>{ S.pagos=S.pagos.filter(p=>p.id!==id); save(); toast('Pago eliminado'); }); }
 function pagoDesde(cid){ openPago(); $('#dC').value=cid; $('#dC').onchange(); }
 
 /* ================== CONCEPTOS ================== */
@@ -342,8 +431,8 @@ function openConcepto(id){
   });
 }
 function delConcepto(id){
-  if(S.pagos.some(p=>p.conceptoId===id)){ alert('Este concepto tiene pagos registrados. Elimina primero esos pagos.'); return; }
-  if(confirm('¿Eliminar este concepto?')){ S.conceptos=S.conceptos.filter(c=>c.id!==id); save(); }
+  if(S.pagos.some(p=>p.conceptoId===id)){ aviso('Este concepto tiene pagos registrados. Elimina primero esos pagos.'); return; }
+  confirmar(`¿Eliminar el concepto <b>${esc(concepto(id).nombre)}</b>?`, ()=>{ S.conceptos=S.conceptos.filter(c=>c.id!==id); save(); });
 }
 
 /* ================== COBROS ================== */
@@ -362,51 +451,53 @@ function openCobroProg(id){
   });
 }
 function delCobroProg(id){
-  if(S.recibidos.some(r=>r.cobroId===id)){ alert('Esta parcialidad tiene cobros registrados. Elimínalos primero.'); return; }
-  if(confirm('¿Eliminar parcialidad?')){ S.cobros=S.cobros.filter(k=>k.id!==id); save(); }
+  if(S.recibidos.some(r=>r.cobroId===id)){ aviso('Esta parcialidad tiene cobros registrados. Elimínalos primero.'); return; }
+  confirmar('¿Eliminar esta parcialidad?', ()=>{ S.cobros=S.cobros.filter(k=>k.id!==id); save(); });
 }
 function openRecibido(id, cobroId){
-  const r = id ? S.recibidos.find(x=>x.id===id) : {cobroId:cobroId||'',fecha:today(),monto:'',nota:''};
+  const r = id ? S.recibidos.find(x=>x.id===id) : {cobroId:cobroId||'',fecha:today(),monto:'',cuentaId:defCuenta(),nota:''};
   const opts=S.cobros.map(k=>`<option value="${k.id}" ${k.id===r.cobroId?'selected':''}>${esc(k.nombre)} (${k.porcentaje}%) — falta ${fmt0(k.monto-recibidoDe(k.id))}</option>`).join('');
   dialog(id?'Editar cobro':'Registrar dinero recibido del cliente', `
     <label>Parcialidad<select id="dK" required><option value="">Selecciona…</option>${opts}</select></label>
     <div class="flex" style="align-items:stretch"><label style="flex:1">Fecha<input id="dF" type="date" value="${r.fecha}"></label>
     <label style="flex:1">Monto recibido<input id="dM" type="number" step="0.01" value="${r.monto}"></label></div>
+    ${cuentaSelect('dCta','¿En qué cuenta entró el dinero?',r.cuentaId)}
     <label>Nota<input id="dN" value="${esc(r.nota)}"></label>
   `, ()=>{
-    const d={cobroId:val('dK'),fecha:val('dF'),monto:num('dM'),nota:val('dN')};
+    const d={cobroId:val('dK'),fecha:val('dF'),monto:num('dM'),cuentaId:val('dCta'),nota:val('dN')};
     if(!d.cobroId||d.monto<=0){ toast('Completa parcialidad y monto'); return false; }
     if(id) Object.assign(r,d); else S.recibidos.push({id:uid(),...d});
     save(); toast('Cobro registrado ✔');
   });
   if(!id && cobroId){ const k=S.cobros.find(x=>x.id===cobroId); $('#dM').value=round2(k.monto-recibidoDe(k.id)); }
 }
-function delRecibido(id){ if(confirm('¿Eliminar este cobro?')){ S.recibidos=S.recibidos.filter(r=>r.id!==id); save(); } }
+function delRecibido(id){ const r=S.recibidos.find(x=>x.id===id); confirmar(`¿Eliminar el cobro de <b>${fmt(r.monto)}</b>?`, ()=>{ S.recibidos=S.recibidos.filter(r=>r.id!==id); save(); toast('Cobro eliminado'); }); }
 
 /* ================== GASTOS ================== */
 function openGasto(id){
-  const g = id ? S.gastos.find(x=>x.id===id) : {fecha:today(),descripcion:'',categoria:'Viáticos',monto:''};
+  const g = id ? S.gastos.find(x=>x.id===id) : {fecha:today(),descripcion:'',categoria:'Viáticos',monto:'',cuentaId:defCuenta()};
   const cats=[...new Set(['Viáticos','Trámites','Ingeniería','Gasolina','Herramienta','Otro',...S.gastos.map(x=>x.categoria)])];
   dialog(id?'Editar gasto':'Registrar gasto operativo', `
     <label>Descripción<input id="dD" value="${esc(g.descripcion)}" required></label>
     <div class="flex" style="align-items:stretch"><label style="flex:1">Fecha<input id="dF" type="date" value="${g.fecha}"></label>
     <label style="flex:1">Monto<input id="dM" type="number" step="0.01" value="${g.monto}"></label></div>
     <label>Categoría<input id="dCat" list="catList" value="${esc(g.categoria)}"><datalist id="catList">${cats.map(c=>`<option value="${esc(c)}">`).join('')}</datalist></label>
+    ${cuentaSelect('dCta','¿De qué cuenta salió el dinero?',g.cuentaId)}
   `, ()=>{
-    const d={descripcion:val('dD'),fecha:val('dF'),monto:num('dM'),categoria:val('dCat')||'Otro'};
+    const d={descripcion:val('dD'),fecha:val('dF'),monto:num('dM'),categoria:val('dCat')||'Otro',cuentaId:val('dCta')};
     if(!d.descripcion||d.monto<=0){ toast('Completa descripción y monto'); return false; }
     if(id) Object.assign(g,d); else S.gastos.push({id:uid(),...d});
     save(); toast('Gasto registrado ✔');
   });
 }
-function delGasto(id){ if(confirm('¿Eliminar gasto?')){ S.gastos=S.gastos.filter(g=>g.id!==id); save(); } }
+function delGasto(id){ const g=S.gastos.find(x=>x.id===id); confirmar(`¿Eliminar el gasto <b>${esc(g.descripcion)}</b> de ${fmt(g.monto)}?`, ()=>{ S.gastos=S.gastos.filter(g=>g.id!==id); save(); toast('Gasto eliminado'); }); }
 
 /* ================== RENDER ================== */
 function totales(){
   const costo=sum(S.conceptos,total), pagado=sum(S.pagos,p=>p.monto);
   const venta=sum(S.cobros,k=>k.monto), cobrado=sum(S.recibidos,r=>r.monto);
   const gastos=sum(S.gastos,g=>g.monto);
-  return {costo,pagado,porPagar:costo-pagado,venta,cobrado,porCobrar:venta-cobrado,gastos,caja:cobrado-pagado-gastos,utilidad:venta-costo-gastos};
+  return {costo,pagado,porPagar:costo-pagado,venta,cobrado,porCobrar:venta-cobrado,gastos,caja:sum(S.cuentas,a=>movCuenta(a.id).saldo),utilidad:venta-costo-gastos};
 }
 
 function render(){
@@ -424,7 +515,7 @@ function render(){
     <div class="card kpi"><div class="lbl">Pagado a proveedores</div><div class="val pos">${fmt0(T.pagado)}</div>${bar(pct(T.pagado,T.costo))}<div class="sub">${pct(T.pagado,T.costo).toFixed(1)}% · ${S.pagos.length} pagos</div></div>
     <div class="card kpi"><div class="lbl">Falta por pagar</div><div class="val neg">${fmt0(T.porPagar)}</div><div class="sub">Saldo pendiente a proveedores</div></div>
     <div class="card kpi"><div class="lbl">Cobrado al cliente</div><div class="val">${fmt0(T.cobrado)}</div>${bar(pct(T.cobrado,T.venta),'blue')}<div class="sub">de ${fmt0(T.venta)} · falta ${fmt0(T.porCobrar)}</div></div>
-    <div class="card kpi"><div class="lbl">Dinero disponible (caja)</div><div class="val ${T.caja>=0?'pos':'neg'}">${fmt0(T.caja)}</div><div class="sub">Cobrado − pagado − gastos</div></div>
+    <div class="card kpi"><div class="lbl">Dinero disponible (caja)</div><div class="val ${T.caja>=0?'pos':'neg'}">${fmt0(T.caja)}</div><div class="sub"><a href="#cuentas" onclick="irA('cuentas');return false">Ver en qué cuentas está →</a></div></div>
     <div class="card kpi"><div class="lbl">Gastos operativos</div><div class="val">${fmt0(T.gastos)}</div>${bar(pct(T.gastos,S.proyecto.presupuestoGastos),'sun')}<div class="sub">Presupuesto ${fmt0(S.proyecto.presupuestoGastos)}</div></div>
   `;
 
@@ -449,7 +540,7 @@ function render(){
     <td class="n no-print"><button class="btn sm ghost" onclick="pagoDesde('${c.id}')">+ Pago</button><button class="icon" title="Editar" onclick="openConcepto('${c.id}')">✏️</button><button class="icon" title="Eliminar" onclick="delConcepto('${c.id}')">🗑</button></td></tr>`}).join('')+
     `</tbody><tfoot><tr><td>TOTAL</td><td class="n">${fmt(sum(S.conceptos,c=>c.subtotal))}</td><td class="n">${fmt(sum(S.conceptos,c=>c.iva))}</td><td class="n">${fmt(T.costo)}</td><td class="n pos">${fmt(T.pagado)}</td><td class="n neg">${fmt(T.porPagar)}</td><td>${bar(pct(T.pagado,T.costo))}</td><td>${pct(T.pagado,T.costo).toFixed(1)}%</td><td></td></tr></tfoot>`;
 
-  renderPagos(); renderLibreta(); renderCobros(); renderGastos();
+  renderPagos(); renderCobros(); renderGastos(); renderCuentas();
 
   /* Ajustes */
   $('#pEmpresa').value=S.proyecto.empresa||''; $('#pNombre').value=S.proyecto.nombre||''; $('#pCliente').value=S.proyecto.cliente||''; $('#pPresGastos').value=S.proyecto.presupuestoGastos||0;
@@ -468,23 +559,11 @@ function renderPagos(){
   sel.innerHTML='<option value="">Todos los conceptos</option>'+S.conceptos.map(c=>`<option value="${c.id}">${esc(c.nombre)}</option>`).join('');
   sel.value=cur;
   const list=S.pagos.filter(p=>!cur||p.conceptoId===cur).sort((a,b)=>b.fecha.localeCompare(a.fecha));
-  $('#tPagos').innerHTML = list.length ? `<thead><tr><th>Fecha</th><th>Concepto</th><th class="n">Monto</th><th>Forma</th><th>Referencia</th><th>Nota</th><th class="no-print"></th></tr></thead><tbody>`+
-    list.map(p=>`<tr><td>${fdate(p.fecha)}</td><td>${esc(concepto(p.conceptoId)?.nombre||'—')}</td><td class="n"><b>${fmt(p.monto)}</b></td><td>${esc(p.metodo)}</td><td>${esc(p.ref)}</td><td class="muted">${esc(p.nota)}</td>
+  $('#tPagos').innerHTML = list.length ? `<thead><tr><th>Fecha</th><th>Concepto</th><th class="n">Monto</th><th>Forma</th><th>Cuenta</th><th>Referencia</th><th>Nota</th><th class="no-print"></th></tr></thead><tbody>`+
+    list.map(p=>`<tr><td>${fdate(p.fecha)}</td><td>${esc(concepto(p.conceptoId)?.nombre||'—')}</td><td class="n"><b>${fmt(p.monto)}</b></td><td>${esc(p.metodo)}</td><td>${esc(nomCuenta(p.cuentaId))}</td><td>${esc(p.ref)}</td><td class="muted">${esc(p.nota)}</td>
     <td class="n no-print"><button class="icon" onclick="openPago('${p.id}')">✏️</button><button class="icon" onclick="delPago('${p.id}')">🗑</button></td></tr>`).join('')+
-    `</tbody><tfoot><tr><td colspan="2">Total ${cur?'del concepto':'pagado'}</td><td class="n">${fmt(sum(list,p=>p.monto))}</td><td colspan="4"></td></tr></tfoot>`
+    `</tbody><tfoot><tr><td colspan="2">Total ${cur?'del concepto':'pagado'}</td><td class="n">${fmt(sum(list,p=>p.monto))}</td><td colspan="5"></td></tr></tfoot>`
     : '<tr><td class="empty">No hay pagos registrados. Usa “+ Registrar pago”.</td></tr>';
-}
-
-function renderLibreta(){
-  const cs=S.conceptos;
-  const pagos=[...S.pagos].sort((a,b)=>a.fecha.localeCompare(b.fecha));
-  let h=`<thead><tr><th>Concepto</th>${cs.map(c=>`<th class="n">${esc(c.corto||c.nombre)}</th>`).join('')}<th class="n">Total</th></tr></thead><tbody>`;
-  h+=`<tr class="costo"><td>Costo</td>${cs.map(c=>`<td class="n">${fmt0(total(c))}</td>`).join('')}<td class="n">${fmt0(sum(cs,total))}</td></tr>`;
-  pagos.forEach((p,i)=>{ h+=`<tr><td>${i+1}º pago · ${fdate(p.fecha)}</td>${cs.map(c=>`<td class="n">${c.id===p.conceptoId?fmt0(p.monto):'<span class="muted">—</span>'}</td>`).join('')}<td class="n">${fmt0(p.monto)}</td></tr>`; });
-  if(!pagos.length) h+=`<tr><td colspan="${cs.length+2}" class="empty">Aquí aparecerá cada pago que registres</td></tr>`;
-  h+=`<tr><td><b>Pagado</b></td>${cs.map(c=>`<td class="n pos">${fmt0(pagadoDe(c.id))}</td>`).join('')}<td class="n pos">${fmt0(sum(S.pagos,p=>p.monto))}</td></tr>`;
-  h+=`<tr class="saldo"><td>SALDO</td>${cs.map(c=>`<td class="n">${fmt0(total(c)-pagadoDe(c.id))}</td>`).join('')}<td class="n">${fmt0(sum(cs,total)-sum(S.pagos,p=>p.monto))}</td></tr></tbody>`;
-  $('#tLibreta').innerHTML=h;
 }
 
 function renderCobros(){
@@ -499,8 +578,8 @@ function renderCobros(){
     <td class="n no-print"><button class="btn sm ghost" onclick="openRecibido(null,'${k.id}')">+ Cobro</button><button class="icon" onclick="openCobroProg('${k.id}')">✏️</button><button class="icon" onclick="delCobroProg('${k.id}')">🗑</button></td></tr>`}).join('')+
     `</tbody><tfoot><tr><td>TOTAL</td><td class="n">${sum(S.cobros,k=>k.porcentaje)}%</td><td class="n">${fmt(T.venta)}</td><td></td><td class="n pos">${fmt(T.cobrado)}</td><td class="n">${fmt(T.porCobrar)}</td><td></td><td></td></tr></tfoot>`;
   const rs=[...S.recibidos].sort((a,b)=>b.fecha.localeCompare(a.fecha));
-  $('#tRecibidos').innerHTML = rs.length? `<thead><tr><th>Fecha</th><th>Parcialidad</th><th class="n">Monto</th><th>Nota</th><th class="no-print"></th></tr></thead><tbody>`+
-    rs.map(r=>`<tr><td>${fdate(r.fecha)}</td><td>${esc(S.cobros.find(k=>k.id===r.cobroId)?.nombre||'—')}</td><td class="n pos"><b>${fmt(r.monto)}</b></td><td class="muted">${esc(r.nota)}</td><td class="n no-print"><button class="icon" onclick="openRecibido('${r.id}')">✏️</button><button class="icon" onclick="delRecibido('${r.id}')">🗑</button></td></tr>`).join('')+'</tbody>'
+  $('#tRecibidos').innerHTML = rs.length? `<thead><tr><th>Fecha</th><th>Parcialidad</th><th class="n">Monto</th><th>Depositado en</th><th>Nota</th><th class="no-print"></th></tr></thead><tbody>`+
+    rs.map(r=>`<tr><td>${fdate(r.fecha)}</td><td>${esc(S.cobros.find(k=>k.id===r.cobroId)?.nombre||'—')}</td><td class="n pos"><b>${fmt(r.monto)}</b></td><td>${esc(nomCuenta(r.cuentaId))}</td><td class="muted">${esc(r.nota)}</td><td class="n no-print"><button class="icon" onclick="openRecibido('${r.id}')">✏️</button><button class="icon" onclick="delRecibido('${r.id}')">🗑</button></td></tr>`).join('')+'</tbody>'
     : '<tr><td class="empty">Aún no registras dinero recibido del cliente.</td></tr>';
 }
 
@@ -512,8 +591,8 @@ function renderGastos(){
     <div class="card kpi"><div class="lbl">Presupuesto restante</div><div class="val ${pres-T.gastos>=0?'pos':'neg'}">${fmt0(pres-T.gastos)}</div><div class="sub">de ${fmt0(pres)}</div></div>
     <div class="card kpi"><div class="lbl">Por categoría</div><div class="sub" style="font-size:13px;color:var(--ink)">${Object.entries(porCat).map(([c,m])=>`${esc(c)}: <b>${fmt0(m)}</b>`).join('<br>')||'—'}</div></div>`;
   const gs=[...S.gastos].sort((a,b)=>b.fecha.localeCompare(a.fecha));
-  $('#tGastos').innerHTML = gs.length? `<thead><tr><th>Fecha</th><th>Descripción</th><th>Categoría</th><th class="n">Monto</th><th class="no-print"></th></tr></thead><tbody>`+
-    gs.map(g=>`<tr><td>${fdate(g.fecha)}</td><td>${esc(g.descripcion)}</td><td>${esc(g.categoria)}</td><td class="n"><b>${fmt(g.monto)}</b></td><td class="n no-print"><button class="icon" onclick="openGasto('${g.id}')">✏️</button><button class="icon" onclick="delGasto('${g.id}')">🗑</button></td></tr>`).join('')+
+  $('#tGastos').innerHTML = gs.length? `<thead><tr><th>Fecha</th><th>Descripción</th><th>Categoría</th><th>Cuenta</th><th class="n">Monto</th><th class="no-print"></th></tr></thead><tbody>`+
+    gs.map(g=>`<tr><td>${fdate(g.fecha)}</td><td>${esc(g.descripcion)}</td><td>${esc(g.categoria)}</td><td>${esc(nomCuenta(g.cuentaId))}</td><td class="n"><b>${fmt(g.monto)}</b></td><td class="n no-print"><button class="icon" onclick="openGasto('${g.id}')">✏️</button><button class="icon" onclick="delGasto('${g.id}')">🗑</button></td></tr>`).join('')+
     `</tbody><tfoot><tr><td colspan="3">TOTAL</td><td class="n">${fmt(T.gastos)}</td><td></td></tr></tfoot>` : '<tr><td class="empty">Sin gastos</td></tr>';
 }
 
@@ -531,25 +610,25 @@ function loadLogo(e){
       cv.getContext('2d').drawImage(img,0,0,cv.width,cv.height);
       S.proyecto.logo=cv.toDataURL('image/png'); save(); toast('Logo cargado ✔');
     };
-    img.onerror=()=>alert('No se pudo leer la imagen.');
+    img.onerror=()=>aviso('No se pudo leer la imagen.');
     img.src=rd.result;
   };
   rd.readAsDataURL(f); e.target.value='';
 }
-function quitarLogo(){ if(confirm('¿Quitar el logo?')){ delete S.proyecto.logo; save(); } }
+function quitarLogo(){ confirmar('¿Quitar el logo?', ()=>{ delete S.proyecto.logo; save(); }, 'Quitar'); }
 function download(name, text, type){ const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([text],{type})); a.download=name; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),1000); }
 function exportJSON(){ S.lastBackup=new Date().toISOString(); save(); download(`respaldo-cosmos-solaris-${today()}.json`, JSON.stringify(S,null,2),'application/json'); }
 function importJSON(e){
   const f=e.target.files[0]; if(!f) return;
   const rd=new FileReader(); rd.onload=()=>{ try{ const d=JSON.parse(rd.result); if(!d.conceptos||!d.pagos) throw 0;
-    if(confirm('Esto reemplazará los datos actuales con los del respaldo. ¿Continuar?')){ S=d; save(); toast('Respaldo cargado ✔'); } }catch(err){ alert('El archivo no es un respaldo válido.'); } e.target.value=''; };
+    confirmar('Esto reemplazará los datos actuales con los del respaldo. ¿Continuar?', ()=>{ S=completar(d); save(); toast('Respaldo cargado ✔'); }, 'Cargar respaldo'); }catch(err){ aviso('El archivo no es un respaldo válido.'); } e.target.value=''; };
   rd.readAsText(f);
 }
 function exportCSV(){
   const rows=[['Fecha','Concepto','Monto','Forma de pago','Referencia','Nota']].concat([...S.pagos].sort((a,b)=>a.fecha.localeCompare(b.fecha)).map(p=>[p.fecha,concepto(p.conceptoId)?.nombre||'',p.monto,p.metodo,p.ref,p.nota]));
   download(`pagos-cosmos-solaris-${today()}.csv`, '﻿'+rows.map(r=>r.map(x=>`"${String(x??'').replace(/"/g,'""')}"`).join(',')).join('\n'),'text/csv');
 }
-function resetAll(){ if(confirm('Se borrarán TODOS los pagos, cobros y cambios, y se volverá a los datos originales del Excel. ¿Seguro?') && confirm('¿Ya descargaste un respaldo? Esta acción no se puede deshacer.')){ S=SEED(); save(); toast('Datos restablecidos'); } }
+function resetAll(){ confirmar('Se borrarán <b>TODOS</b> los pagos, cobros, gastos, cuentas y cambios, y se volverá a los datos originales del Excel.<br><br>Esto no se puede deshacer. Descarga un respaldo antes si lo necesitas.', ()=>{ const logo=S.proyecto.logo; S=SEED(); if(logo) S.proyecto.logo=logo; save(); toast('Datos restablecidos'); }, 'Borrar todo'); }
 
 render();
 </script>
